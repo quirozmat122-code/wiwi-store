@@ -1,0 +1,156 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADMIN WIWI STORE</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090b16;color:white;font-family:Arial}
+header{background:#11152a;padding:22px;text-align:center;border-bottom:2px solid #8055ff}
+h1{color:#b49aff}
+main{max-width:650px;margin:auto;padding:18px}
+.card{background:#151a2e;border:1px solid #34385b;border-radius:14px;padding:18px;margin:15px 0}
+input{width:100%;padding:14px;margin:9px 0;border-radius:8px;background:#0d1223;color:white;border:1px solid #424766}
+button{padding:13px;border:0;border-radius:8px;background:#8055ff;color:white;font-weight:bold;margin:5px;cursor:pointer}
+.order{border:1px solid #424766;border-radius:10px;padding:14px;margin:12px 0}
+.status{color:#b49aff}
+.hidden{display:none}
+small{color:#aaa}
+</style>
+</head>
+<body>
+<header>
+<h1>👑 ADMIN WIWI STORE</h1>
+<p>Panel privado de administración</p>
+</header>
+<main>
+<div class="card" id="login">
+<h2>🔐 Iniciar sesión</h2>
+<input id="email" type="email" placeholder="Correo de administrador">
+<input id="password" type="password" placeholder="Contraseña">
+<button id="loginBtn">ENTRAR</button>
+<p id="loginMsg"></p>
+</div>
+
+<div id="panel" class="hidden">
+<div class="card">
+<h2>📦 Pedidos recibidos</h2>
+<p id="info">Cargando pedidos...</p>
+<button id="refresh">ACTUALIZAR</button>
+<button id="logout">CERRAR SESIÓN</button>
+<div id="orders"></div>
+</div>
+</div>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+<script>
+const firebaseConfig = {
+ apiKey: "AIzaSyAYouq4iMbiga6IjVu6KTkjs0zOmuzRfLw",
+ authDomain: "wiwi-store-c1626.firebaseapp.com",
+ projectId: "wiwi-store-c1626",
+ storageBucket: "wiwi-store-c1626.firebasestorage.app",
+ messagingSenderId: "592225935006",
+ appId: "1:592225935006:web:ed10f67976980abb23258f",
+ measurementId: "G-NHW3JE370W"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth();
+const db=firebase.firestore();
+
+const login=document.getElementById("login");
+const panel=document.getElementById("panel");
+const msg=document.getElementById("loginMsg");
+const orders=document.getElementById("orders");
+
+document.getElementById("loginBtn").onclick=async()=>{
+ msg.textContent="Verificando...";
+ try{
+  await auth.signInWithEmailAndPassword(
+   document.getElementById("email").value.trim(),
+   document.getElementById("password").value
+  );
+ }catch(e){
+  msg.textContent="No se pudo entrar. Revisa tus datos.";
+ }
+};
+
+auth.onAuthStateChanged(user=>{
+ login.classList.toggle("hidden",!!user);
+ panel.classList.toggle("hidden",!user);
+ if(user)loadOrders();
+});
+
+async function loadOrders(){
+ orders.textContent="Cargando...";
+ try{
+  const snap=await db.collection("orders")
+   .orderBy("createdAt","desc").get();
+
+  document.getElementById("info").textContent=
+   "Total de pedidos: "+snap.size;
+
+  orders.innerHTML="";
+  if(snap.empty){
+   orders.textContent="Todavía no hay pedidos.";
+   return;
+  }
+
+  snap.forEach(doc=>{
+   const o=doc.data();
+   const card=document.createElement("div");
+   card.className="order";
+
+   function line(label,value){
+    const p=document.createElement("p");
+    p.textContent=label+": "+(value??"");
+    card.appendChild(p);
+   }
+
+   line("ID del jugador",o.player);
+   line("Paquete",o.package);
+   line("Precio COP",o.price);
+   line("Pago",o.payment);
+   line("Estado",o.status||"Pendiente");
+
+   const select=document.createElement("select");
+   ["Pendiente","Pago confirmado","En proceso","Completado","Cancelado"].forEach(s=>{
+    const option=document.createElement("option");
+    option.value=s;
+    option.textContent=s;
+    select.appendChild(option);
+   });
+   select.value=o.status||"Pendiente";
+
+   const button=document.createElement("button");
+   button.textContent="GUARDAR ESTADO";
+   button.onclick=async()=>{
+    try{
+     await db.collection("orders").doc(doc.id).update({
+      status:select.value
+     });
+     alert("Estado actualizado");
+     loadOrders();
+    }catch(e){alert("No se pudo actualizar el pedido");}
+   };
+
+   card.appendChild(select);
+   card.appendChild(button);
+   orders.appendChild(card);
+  });
+ }catch(e){
+  orders.textContent="No se pudieron cargar los pedidos. Revisa las reglas de Firestore.";
+ }
+}
+
+document.getElementById("refresh").onclick=loadOrders;
+document.getElementById("logout").onclick=()=>auth.signOut();
+</script>
+</body>
+</html>
